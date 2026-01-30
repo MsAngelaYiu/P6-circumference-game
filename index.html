@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Circumference Quest: City Builder</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&family=Space+Grotesk:wght@500;700&display=swap');
+        
+        :root {
+            --primary: #3b82f6;
+            --secondary: #10b981;
+            --accent: #f59e0b;
+        }
+
+        body { 
+            font-family: 'Outfit', sans-serif; 
+            background: radial-gradient(circle at top right, #e0f2fe, #f0f9ff);
+            overflow-x: hidden;
+        }
+
+        .heading-font { font-family: 'Space Grotesk', sans-serif; }
+
+        .circle-canvas {
+            transition: all 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        .confetti {
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            background: var(--accent);
+            border-radius: 50%;
+            pointer-events: none;
+        }
+
+        .level-node {
+            transition: all 0.3s ease;
+        }
+
+        .level-node.active {
+            background: var(--primary);
+            box-shadow: 0 0 15px var(--primary);
+            transform: scale(1.2);
+        }
+
+        .glass {
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+
+        /* Fraction styling */
+        .frac {
+            display: inline-block;
+            vertical-align: middle;
+            text-align: center;
+            font-size: 0.9em;
+            line-height: 1;
+            margin: 0 2px;
+        }
+        .frac > span { display: block; padding: 0.1em; }
+        .frac span.bottom { border-top: 1.5px solid currentColor; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center p-4 md:p-8">
+
+    <!-- Top Bar -->
+    <div class="w-full max-w-5xl flex flex-wrap justify-between items-center gap-4 mb-8 glass p-6 rounded-3xl shadow-xl border-b-4 border-blue-200">
+        <div class="flex items-center gap-4">
+            <div class="bg-blue-600 p-3 rounded-2xl shadow-lg">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 0 00-2-2H7a2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                </svg>
+            </div>
+            <div>
+                <h1 class="text-2xl font-black text-slate-800 heading-font uppercase tracking-tighter">Circle City <span class="text-blue-600">Architect</span></h1>
+                <p class="text-slate-500 font-medium">Mission: Master the math to build the city</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-6 bg-slate-100 px-6 py-3 rounded-2xl">
+            <div class="text-center">
+                <div class="text-[10px] uppercase font-bold text-slate-400">Experience</div>
+                <div id="score" class="text-2xl font-black text-blue-600 leading-none">0</div>
+            </div>
+            <div class="h-8 w-px bg-slate-300"></div>
+            <div class="text-center">
+                <div class="text-[10px] uppercase font-bold text-slate-400">Rank</div>
+                <div id="rank-text" class="text-sm font-bold text-slate-700">Apprentice</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Map Progress -->
+    <div class="w-full max-w-5xl flex justify-between items-center mb-8 px-4 relative">
+        <div class="absolute h-1 bg-slate-200 w-full left-0 top-1/2 -z-10 rounded-full"></div>
+        <div id="progress-bar" class="absolute h-1 bg-blue-500 w-0 left-0 top-1/2 -z-10 transition-all duration-700 rounded-full"></div>
+        
+        <div class="level-node active w-10 h-10 rounded-full glass border-2 border-white flex items-center justify-center text-xs font-bold shadow-md" data-lvl="1">1</div>
+        <div class="level-node w-10 h-10 rounded-full glass border-2 border-white flex items-center justify-center text-xs font-bold shadow-md" data-lvl="2">2</div>
+        <div class="level-node w-10 h-10 rounded-full glass border-2 border-white flex items-center justify-center text-xs font-bold shadow-md" data-lvl="3">3</div>
+        <div class="level-node w-10 h-10 rounded-full glass border-2 border-white flex items-center justify-center text-xs font-bold shadow-md" data-lvl="4">4</div>
+        <div class="level-node w-10 h-10 rounded-full glass border-2 border-white flex items-center justify-center text-xs font-bold shadow-md" data-lvl="5">5</div>
+    </div>
+
+    <main class="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        
+        <!-- Construction Zone -->
+        <div class="lg:col-span-7 space-y-6">
+            <div id="game-stage" class="glass rounded-[2.5rem] p-8 min-h-[450px] shadow-2xl relative flex flex-col items-center justify-center overflow-hidden border-t-8 border-blue-400">
+                <div class="absolute inset-0 opacity-5 pointer-events-none" style="background-image: radial-gradient(#3b82f6 1px, transparent 1px); background-size: 20px 20px;"></div>
+                
+                <div id="visual-container" class="relative flex items-center justify-center w-full h-64 mb-8">
+                    <div id="circle-display" class="circle-canvas border-[6px] border-blue-500 rounded-full flex items-center justify-center relative shadow-inner bg-blue-50/50" style="width: 150px; height: 150px;">
+                        <div class="absolute w-3 h-3 bg-blue-600 rounded-full z-10"></div>
+                        <div id="radius-line" class="absolute h-1 bg-blue-400 top-1/2 left-1/2 origin-left -translate-y-1/2 w-1/2"></div>
+                        <div id="semi-mask" class="absolute inset-0 bg-white hidden" style="clip-path: inset(50% 0 0 0);"></div>
+                        <div id="label-container" class="absolute top-1/2 left-3/4 -translate-y-8 bg-white px-3 py-1 rounded-full shadow-sm border text-sm font-bold text-blue-600 whitespace-nowrap">
+                            <span id="dim-type">r</span> = <span id="dim-value">?</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="relative z-10 w-full">
+                    <div id="scenario-title" class="text-blue-600 font-bold uppercase text-xs tracking-[0.2em] mb-2 text-center">Project Task</div>
+                    <div id="scenario-text" class="text-xl md:text-2xl text-slate-800 font-bold text-center leading-snug px-4">
+                        Building the foundations...
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Blueprint / Input -->
+        <div class="lg:col-span-5 space-y-6">
+            <div class="glass p-8 rounded-[2rem] shadow-xl border-b-4 border-slate-200">
+                <div class="mb-6">
+                    <h3 class="heading-font text-lg font-bold text-slate-700 mb-2 flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-blue-500" viewBox="0 0 20 20" fill="currentColor">
+                            <path fill-rule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4z" clip-rule="evenodd" />
+                        </svg>
+                        Project Blueprint
+                    </h3>
+                    <div class="p-4 bg-slate-50 rounded-2xl border border-slate-100 text-sm text-slate-600 italic" id="question-desc">
+                        Analyze the dimensions carefully...
+                    </div>
+                </div>
+
+                <div class="space-y-5">
+                    <div class="relative">
+                        <label class="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">Calculation Input</label>
+                        <input type="number" id="user-answer" step="0.01" autofocus
+                            class="w-full p-5 bg-white border-2 border-slate-100 rounded-2xl focus:border-blue-500 focus:ring-4 focus:ring-blue-100 outline-none transition-all text-3xl font-black text-slate-800" 
+                            placeholder="0.00">
+                        <div class="absolute right-5 top-12 text-slate-300 font-bold" id="unit-label">units</div>
+                    </div>
+                    
+                    <button id="submit-btn" class="w-full py-5 bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white font-black text-lg rounded-2xl shadow-xl shadow-blue-200 transition-all flex items-center justify-center gap-3">
+                        Deploy Build
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Helpful Hints -->
+            <div class="p-6 bg-amber-50 rounded-3xl border-2 border-amber-100">
+                <h4 class="text-amber-800 font-bold text-xs uppercase mb-3 flex items-center gap-2">
+                    <span class="animate-bounce">💡</span> Engineering Tip
+                </h4>
+                <p id="tip-box" class="text-amber-700 text-sm font-medium">
+                    <!-- Tip Injected -->
+                </p>
+            </div>
+        </div>
+    </main>
+
+    <!-- Success/Failure Modals -->
+    <div id="modal-overlay" class="fixed inset-0 bg-slate-900/60 backdrop-blur-md hidden items-center justify-center z-50 p-4">
+        <div id="modal-card" class="bg-white rounded-[3rem] p-10 max-w-md w-full shadow-2xl transition-all duration-500 transform scale-90 opacity-0">
+            <div id="modal-icon" class="w-20 h-20 rounded-3xl flex items-center justify-center mx-auto mb-6 shadow-lg"></div>
+            <h2 id="modal-title" class="text-3xl font-black text-center mb-2 heading-font text-slate-800">Title</h2>
+            <div id="modal-content" class="text-slate-500 text-center space-y-4 mb-8 text-lg font-medium leading-relaxed"></div>
+            <button id="next-btn" class="w-full py-4 bg-slate-800 hover:bg-black text-white font-black rounded-2xl shadow-xl transition-all active:scale-95">CONTINUE MISSION</button>
+        </div>
+    </div>
+
+    <script>
+        const piFraction = `<span class="frac"><span>22</span><span class="bottom">7</span></span>`;
+
+        const scenarios = [
+            {
+                level: 1,
+                title: "Town Square Clock",
+                type: "basic",
+                desc: "The Central Clock needs a glass cover. If the radius is {r} cm, what's the circumference? (Take π = 3.14)",
+                generate: () => {
+                    const r = Math.floor(Math.random() * 10) + 10;
+                    return { r, ans: (2 * 3.14 * r).toFixed(2), pi: 3.14, displayR: r * 4, unit: 'cm', label: 'Radius' };
+                }
+            },
+            {
+                level: 2,
+                title: "Expressway Roundabout",
+                type: "diameter",
+                desc: "A car goes around a roundabout with a diameter of {d} m. How far does it travel in ONE lap? (Take π = 3.14)",
+                generate: () => {
+                    const d = (Math.floor(Math.random() * 20) + 20);
+                    return { d, ans: (3.14 * d).toFixed(2), pi: 3.14, displayR: d * 2, unit: 'm', label: 'Diameter' };
+                }
+            },
+            {
+                level: 3,
+                title: "Cycling Track",
+                type: "revolutions",
+                desc: "A bicycle wheel (radius {r} cm) rolls 10 times. How far does the cyclist go in total? (Take π = 3.14)",
+                generate: () => {
+                    const r = Math.floor(Math.random() * 10) + 20;
+                    return { r, ans: (2 * 3.14 * r * 10).toFixed(2), pi: 3.14, displayR: r * 2, unit: 'cm', label: 'Radius' };
+                }
+            },
+            {
+                level: 4,
+                title: "Eco-Friendly Pond",
+                type: "fractional-pi",
+                desc: `Design a circular pond with a diameter of {d} m. Calculate the stone border length. (Take π = ${piFraction})`,
+                generate: () => {
+                    const multipliers = [7, 14, 21, 28, 35, 42];
+                    const d = multipliers[Math.floor(Math.random() * multipliers.length)];
+                    return { d, ans: ((22/7) * d).toFixed(0), pi: "22/7", displayR: d * 2.5, unit: 'm', label: 'Diameter' };
+                }
+            },
+            {
+                level: 5,
+                title: "Dome Stadium",
+                type: "semi-circle",
+                desc: "The stadium gate is a semi-circle with a diameter of {d} m. Find the length of the metal frame. (Take π = 3.14)",
+                generate: () => {
+                    const d = (Math.floor(Math.random() * 10) + 20) * 2;
+                    const arc = (3.14 * d) / 2;
+                    return { d, ans: (arc + d).toFixed(2), pi: 3.14, displayR: d * 1.5, unit: 'm', label: 'Diameter', isSemi: true };
+                }
+            }
+        ];
+
+        let currentLevel = 0;
+        let currentChallenge = null;
+        let score = 0;
+
+        const scoreEl = document.getElementById('score');
+        const rankEl = document.getElementById('rank-text');
+        const circleDisplay = document.getElementById('circle-display');
+        const scenarioText = document.getElementById('scenario-text');
+        const scenarioTitle = document.getElementById('scenario-title');
+        const userInp = document.getElementById('user-answer');
+        const submitBtn = document.getElementById('submit-btn');
+        const modal = document.getElementById('modal-overlay');
+        const modalCard = document.getElementById('modal-card');
+        const nextBtn = document.getElementById('next-btn');
+        const radiusLine = document.getElementById('radius-line');
+        const semiMask = document.getElementById('semi-mask');
+        const dimType = document.getElementById('dim-type');
+        const dimValue = document.getElementById('dim-value');
+        const progressBar = document.getElementById('progress-bar');
+        const unitLabel = document.getElementById('unit-label');
+
+        function updateRank() {
+            if (score > 100) rankEl.innerText = "Master Architect";
+            else if (score > 60) rankEl.innerText = "Senior Engineer";
+            else if (score > 30) rankEl.innerText = "Project Lead";
+            else rankEl.innerText = "Apprentice";
+        }
+
+        function createConfetti() {
+            for (let i = 0; i < 20; i++) {
+                const conf = document.createElement('div');
+                conf.className = 'confetti';
+                conf.style.left = Math.random() * 100 + '%';
+                conf.style.top = Math.random() * 100 + '%';
+                conf.style.backgroundColor = ['#3b82f6', '#10b981', '#f59e0b'][Math.floor(Math.random() * 3)];
+                document.getElementById('game-stage').appendChild(conf);
+                let x = 0, y = 0;
+                const angle = Math.random() * Math.PI * 2;
+                const velocity = Math.random() * 10 + 5;
+                const anim = setInterval(() => {
+                    x += Math.cos(angle) * velocity;
+                    y += Math.sin(angle) * velocity;
+                    conf.style.transform = `translate(${x}px, ${y}px)`;
+                    conf.style.opacity = parseFloat(conf.style.opacity || 1) - 0.05;
+                    if (parseFloat(conf.style.opacity) <= 0) { clearInterval(anim); conf.remove(); }
+                }, 20);
+            }
+        }
+
+        function initChallenge() {
+            const config = scenarios[currentLevel];
+            currentChallenge = config.generate();
+            
+            scenarioTitle.innerText = `LEVEL ${config.level}: ${config.title}`;
+            let text = config.desc;
+            if (currentChallenge.r) text = text.replace('{r}', `<strong>${currentChallenge.r}</strong>`);
+            if (currentChallenge.d) text = text.replace('{d}', `<strong>${currentChallenge.d}</strong>`);
+            scenarioText.innerHTML = text;
+            unitLabel.innerText = currentChallenge.unit;
+
+            progressBar.style.width = `${(currentLevel / (scenarios.length - 1)) * 100}%`;
+            document.querySelectorAll('.level-node').forEach((node, idx) => {
+                if (idx <= currentLevel) node.classList.add('active');
+                else node.classList.remove('active');
+            });
+            
+            const size = Math.min(240, Math.max(100, currentChallenge.displayR));
+            circleDisplay.style.width = `${size}px`;
+            circleDisplay.style.height = `${size}px`;
+            
+            if (currentChallenge.isSemi) {
+                circleDisplay.style.borderRadius = "500px 500px 0 0";
+                circleDisplay.style.height = `${size/2}px`;
+                semiMask.classList.remove('hidden');
+                radiusLine.style.width = "100%";
+                radiusLine.style.left = "0";
+                dimType.innerText = "d";
+                dimValue.innerText = currentChallenge.d;
+            } else {
+                circleDisplay.style.borderRadius = "50%";
+                semiMask.classList.add('hidden');
+                if (currentChallenge.r) {
+                    radiusLine.style.width = "50%";
+                    radiusLine.style.left = "50%";
+                    dimType.innerText = "r";
+                    dimValue.innerText = currentChallenge.r;
+                } else {
+                    radiusLine.style.width = "100%";
+                    radiusLine.style.left = "0";
+                    dimType.innerText = "d";
+                    dimValue.innerText = currentChallenge.d;
+                }
+            }
+
+            const hints = [
+                "Tip: Circumference = π × Diameter",
+                "Tip: Radius × 2 = Diameter.",
+                "Tip: Rolling once = One circumference.",
+                `Tip: Use ${piFraction} when the diameter is a multiple of 7!`,
+                "Tip: Semi-circle perimeter = Half the curve + straight base."
+            ];
+            document.getElementById('tip-box').innerHTML = hints[currentLevel % hints.length];
+
+            userInp.value = "";
+            userInp.focus();
+        }
+
+        function showModal(isCorrect, explanation) {
+            const title = document.getElementById('modal-title');
+            const content = document.getElementById('modal-content');
+            const icon = document.getElementById('modal-icon');
+            
+            if (isCorrect) {
+                icon.className = "w-20 h-20 rounded-3xl flex items-center justify-center mx-auto mb-6 shadow-lg bg-green-100 text-green-600";
+                icon.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="h-12 w-12" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="4" d="M5 13l4 4L19 7" /></svg>`;
+                title.innerText = "Build Successful!";
+                createConfetti();
+            } else {
+                icon.className = "w-20 h-20 rounded-3xl flex items-center justify-center mx-auto mb-6 shadow-lg bg-orange-100 text-orange-600";
+                icon.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="h-12 w-12" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="4" d="M6 18L18 6M6 6l12 12" /></svg>`;
+                title.innerText = "Blueprint Error";
+            }
+
+            content.innerHTML = explanation;
+            modal.style.display = 'flex';
+            setTimeout(() => {
+                modalCard.style.opacity = '1';
+                modalCard.style.transform = 'scale(1)';
+            }, 10);
+        }
+
+        submitBtn.onclick = () => {
+            const val = parseFloat(userInp.value);
+            if (isNaN(val)) return;
+
+            const correctVal = parseFloat(currentChallenge.ans);
+            const isCorrect = Math.abs(val - correctVal) < 0.2;
+
+            let stepByStep = "";
+            const unit = currentChallenge.unit;
+            
+            if (currentChallenge.type === "basic") {
+                stepByStep = `<div class='bg-slate-50 p-4 rounded-xl text-left font-mono text-sm'>
+                                1. r = ${currentChallenge.r} ${unit}<br>
+                                2. Formula = 2 × 3.14 × r<br>
+                                3. 2 × 3.14 × ${currentChallenge.r} = ${currentChallenge.ans}
+                              </div>`;
+            } else if (currentChallenge.type === "diameter") {
+                stepByStep = `<div class='bg-slate-50 p-4 rounded-xl text-left font-mono text-sm'>
+                                1. d = ${currentChallenge.d} ${unit}<br>
+                                2. Formula = 3.14 × d<br>
+                                3. 3.14 × ${currentChallenge.d} = ${currentChallenge.ans}
+                              </div>`;
+            } else if (currentChallenge.type === "revolutions") {
+                const singleC = (2 * 3.14 * currentChallenge.r).toFixed(2);
+                stepByStep = `<div class='bg-slate-50 p-4 rounded-xl text-left font-mono text-sm'>
+                                1. One Rev = 2 × 3.14 × ${currentChallenge.r} = ${singleC}<br>
+                                2. Ten Revs = ${singleC} × 10 = ${currentChallenge.ans}
+                              </div>`;
+            } else if (currentChallenge.type === "fractional-pi") {
+                stepByStep = `<div class='bg-slate-50 p-4 rounded-xl text-left font-mono text-sm'>
+                                1. Formula = π × d<br>
+                                2. Calculation = ${piFraction} × ${currentChallenge.d}<br>
+                                3. (22 × ${currentChallenge.d}) ÷ 7 = ${currentChallenge.ans} ${unit}
+                              </div>`;
+            } else if (currentChallenge.type === "semi-circle") {
+                const arc = (3.14 * currentChallenge.d / 2).toFixed(2);
+                stepByStep = `<div class='bg-slate-50 p-4 rounded-xl text-left font-mono text-sm'>
+                                1. Arc = (3.14 × ${currentChallenge.d}) ÷ 2 = ${arc}<br>
+                                2. Perimeter = Arc + Base (${currentChallenge.d})<br>
+                                3. ${arc} + ${currentChallenge.d} = ${currentChallenge.ans}
+                              </div>`;
+            }
+
+            if (isCorrect) {
+                score += 20;
+                scoreEl.innerText = score;
+                updateRank();
+                showModal(true, `<p class='mb-2'>Perfect calculation!</p>` + stepByStep);
+            } else {
+                showModal(false, `<p class='mb-2 font-bold'>The math doesn't check out.</p>` + stepByStep);
+            }
+        };
+
+        nextBtn.onclick = () => {
+            modalCard.style.opacity = '0';
+            modalCard.style.transform = 'scale(0.9)';
+            setTimeout(() => {
+                modal.style.display = 'none';
+                if (currentLevel < scenarios.length - 1) {
+                    currentLevel++;
+                } else {
+                    currentLevel = Math.floor(Math.random() * scenarios.length);
+                }
+                initChallenge();
+            }, 300);
+        };
+
+        userInp.onkeypress = (e) => { if (e.key === 'Enter') submitBtn.click(); };
+
+        window.onload = initChallenge;
+    </script>
+</body>
+</html>
